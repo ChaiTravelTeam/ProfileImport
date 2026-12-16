@@ -81,6 +81,12 @@ legend{font-size:13px;font-weight:700;padding:0;margin-bottom:6px}
 .toggle input{width:18px;height:18px;margin:1px 0 0;accent-color:var(--ink);flex:none}
 .reveal{display:none;padding:16px;border:1px solid var(--hairline);margin:0 0 16px;background:var(--surface-alt)}
 .reveal.open{display:block}
+.fold{border-bottom:1px solid var(--hairline)}
+.fold:first-of-type{border-top:1px solid var(--hairline)}
+.fold summary{cursor:pointer;padding:12px 0;font-weight:700;list-style-position:inside}
+.fold summary .count{font-weight:400;color:var(--ink-2);margin-left:8px}
+.fold .choices{padding:4px 0 16px}
+.ext fieldset{margin-bottom:16px}
 
 /* repeating blocks */
 .rep{margin:0 0 8px}
@@ -310,6 +316,8 @@ legend{font-size:13px;font-weight:700;padding:0;margin-bottom:6px}
       </div>
     </section>
 
+    <div id="ext-host"></div>
+
     <section id="emergency">
       <h2>Emergency contact</h2>
       <p class="why">Optional, but we recommend it for international travel.</p>
@@ -370,6 +378,12 @@ legend{font-size:13px;font-weight:700;padding:0;margin-bottom:6px}
       <div class="row">
         <div class="f s6"><label for="adv_temail">Traveler's email <span class="opt">optional</span></label><input id="adv_temail" type="email"></div>
       </div>
+      <fieldset style="margin-top:8px">
+        <legend>Extended preferences <span class="opt">optional</span></legend>
+        <label class="toggle"><input type="checkbox" id="adv_ext_l"> Ask about interests, hotel and dining preferences, travel style and personal touches</label>
+        <label class="toggle"><input type="checkbox" id="adv_ext_c"> Ask about business travel preferences</label>
+        <div class="hint">Leave both unticked for the standard form. Ticked sections add five to ten minutes, and every question in them is optional.</div>
+      </fieldset>
       <div class="actions"><button type="button" class="btn" id="btn-link">Make the link</button><a href="#" class="btn ghost traveler-link" style="text-decoration:none">Back to the traveler form</a></div>
       <div id="linkout" class="hidden" style="margin-top:20px">
         <label for="linkbox">Send this link to the traveler</label>
@@ -430,6 +444,143 @@ try {
 if (routing.name) $("#prepared-for").textContent = "Prepared for you by " + routing.name;
 
 
+// ---- Extended preferences ----------------------------------------------------
+// Shown only when the advisor's link carries ext=l (leisure), ext=c (business) or ext=lc (both).
+// Every answer is optional. Answers are sent as ext_<key> values, and also as one block of text
+// (reference_info_text) that the loader writes to the Sabre profile's Reference Information,
+// Reference Field "Other", one "Label: answer" line per answered question.
+const M = "multi", S = "single", T = "text";
+const EXT_SETS = {
+  l: [
+    { id: "ext-interests", title: "Interests", sabre: "INTERESTS", fold: true,
+      why: "Open any that apply and pick what you enjoy. It helps your advisor suggest the right experiences.",
+      fields: [
+        { k: "int_arts", label: "Arts & Culture", t: M, o: ["Art galleries","Museums","Architecture","Sculpture","Photography","Design","Antiques"] },
+        { k: "int_history", label: "History & Heritage", t: M, o: ["Historical sites","Archaeology","Castles","Genealogy","Cultural heritage","Local traditions"] },
+        { k: "int_performing", label: "Performing Arts & Entertainment", sabre: "Performing Arts", t: M, o: ["Theater","Opera","Ballet","Classical music","Jazz","Concerts","Festivals","Film","Comedy"] },
+        { k: "int_culinary", label: "Culinary Experiences", sabre: "Culinary", t: M, o: ["Fine dining","Michelin-starred restaurants","Local cuisine","Cooking classes","Food markets"] },
+        { k: "int_wine", label: "Wine & Spirits", t: M, o: ["Vineyards","Wine tastings","Champagne","Whisky","Bourbon","Distilleries"] },
+        { k: "int_sports", label: "Sports & Equestrian", sabre: "Sports", t: M, o: ["Golf","Tennis","Pickleball","Skiing","Sailing","Cycling","Sporting events","Horseback riding","Polo","Horse racing"] },
+        { k: "int_nature", label: "Nature, Wildlife & Gardens", sabre: "Nature", t: M, o: ["Safaris","Birdwatching","National parks","Conservation","Marine life","Animal sanctuaries","Botanical and historic gardens","Flower shows"] },
+        { k: "int_outdoor", label: "Outdoor & Water", sabre: "Outdoor", t: M, o: ["Hiking","Walking","Mountain climbing","Fishing","Kayaking","Diving","Snorkeling","Beaches","Yachting","Boating","River cruises"] },
+        { k: "int_wellness", label: "Wellness & Reflection", sabre: "Wellness", t: M, o: ["Spa","Massage","Yoga","Meditation","Fitness","Wellness retreats","Thermal baths","Sacred architecture","Pilgrimage sites"] },
+        { k: "int_shopping", label: "Shopping & Artisans", sabre: "Shopping", t: M, o: ["Fashion","Jewelry","Luxury boutiques","Antiques","Local artisans","Ceramics","Glassblowing","Textiles","Woodworking"] },
+        { k: "int_literary", label: "Literature & Education", sabre: "Literary", t: M, o: ["Books","Literary history","Lectures","Educational experiences","Bookstores"] },
+        { k: "int_science", label: "Science & Innovation", sabre: "Science", t: M, o: ["Technology","AI","Science museums","Innovation centers","Engineering"] },
+        { k: "int_community", label: "Community & Philanthropy", sabre: "Community", t: M, o: ["Charitable initiatives","Conservation projects","Community engagement","Sustainable tourism"] },
+        { k: "int_special", label: "Special Interests", t: M, o: ["Aviation","Classic automobiles","Rail journeys","Collecting","Astronomy"] },
+        { k: "int_other", label: "Other interests, hobbies or passions", sabre: "Other interests", t: T },
+      ] },
+    { id: "ext-hotel", title: "Hotel and room", sabre: "HOTEL",
+      why: "What makes a stay feel right for you.",
+      fields: [
+        { k: "htl_favorites", label: "Favorite hotel brands or properties", sabre: "Favorite hotels", t: T },
+        { k: "htl_avoid", label: "Hotels or brands to avoid", sabre: "Avoid hotels", t: T },
+        { k: "htl_location", label: "Room location", t: M, o: ["High floor","Low floor","Near elevator","Away from elevator","Quiet location"] },
+        { k: "htl_outlook", label: "Preferred outlook", sabre: "Outlook", t: M, o: ["Ocean","Garden","City","Mountain","Courtyard"] },
+        { k: "htl_bedding", label: "Bedding, mattress and pillows", sabre: "Bedding", t: T, ph: "Firm mattress, feather-free pillows…" },
+        { k: "htl_bathroom", label: "Bathroom", t: S, o: ["Walk-in shower","Bathtub","Both"] },
+        { k: "htl_features", label: "Room features", t: M, o: ["Balcony","Terrace","Natural light","Separate living area"] },
+        { k: "htl_atmosphere", label: "Hotel atmosphere", sabre: "Atmosphere", t: M, o: ["Contemporary","Historic","Boutique","Traditional","Resort"] },
+        { k: "htl_other", label: "Anything else about hotels", sabre: "Hotel notes", t: T, ph: "In-room amenities, turndown, workspace…" },
+      ] },
+    { id: "ext-dining", title: "Dining and drinks", sabre: "DINING",
+      fields: [
+        { k: "din_allergies", label: "Food allergies and sensitivities", sabre: "Allergies", t: T },
+        { k: "din_dietary", label: "Dietary requirements", sabre: "Dietary", t: T },
+        { k: "din_favorites", label: "Favorite cuisines and restaurants", sabre: "Favorite cuisines", t: T },
+        { k: "din_avoid", label: "Foods you dislike or avoid", sabre: "Avoid foods", t: T },
+        { k: "din_drinks", label: "Favorite wines, spirits and other drinks", sabre: "Drinks", t: T },
+        { k: "din_atmosphere", label: "Dining atmosphere", t: M, o: ["Casual","Sophisticated","Lively","Romantic","Quiet"] },
+        { k: "din_other", label: "Anything else about dining", sabre: "Dining notes", t: T, ph: "Breakfast, dining times, seating, coffee or tea…" },
+      ] },
+    { id: "ext-style", title: "Travel style", sabre: "TRAVEL STYLE",
+      fields: [
+        { k: "sty_pace", label: "Preferred pace", sabre: "Pace", t: S, o: ["Relaxed","Moderate","Active"] },
+        { k: "sty_itinerary", label: "Itinerary style", sabre: "Itinerary", t: S, o: ["Structured","Flexible","Spontaneous"] },
+        { k: "sty_touring", label: "Touring", t: M, o: ["Private guide","Small group","Independent"] },
+        { k: "sty_destinations", label: "Destinations you prefer", sabre: "Destinations", t: M, o: ["Cities","Countryside","Coast","Mountains","Remote"] },
+        { k: "sty_adventure", label: "Comfort with adventure activities", sabre: "Adventure comfort", t: S, o: ["Low","Moderate","High"] },
+        { k: "sty_exclusive", label: "Interest in private and behind-the-scenes access", sabre: "Exclusive access", t: S, o: ["Yes","Sometimes","No"] },
+        { k: "sty_family", label: "Family travel", t: M, o: ["Multigenerational trips","Educational experiences","Family heritage"] },
+        { k: "sty_bucket", label: "Bucket-list destinations and experiences", sabre: "Bucket list", t: T },
+        { k: "sty_avoid", label: "Activities or experiences to avoid", sabre: "Avoid activities", t: T },
+      ] },
+    { id: "ext-personal", title: "Personal touches", sabre: "PERSONAL",
+      why: "Only what you are happy to share. We use it for the occasional thoughtful gesture.",
+      fields: [
+        { k: "per_occasions", label: "Birthdays, anniversaries and special occasions", sabre: "Occasions", t: T, ph: "Anniversary 14 June, birthday 2 March…" },
+        { k: "per_recognition", label: "How you like occasions recognized", sabre: "Recognition", t: S, o: ["Discreet","Celebratory","No special recognition"] },
+        { k: "per_flowers", label: "Favorite flowers", sabre: "Flowers", t: T },
+        { k: "per_treats", label: "Favorite chocolates, snacks or treats", sabre: "Treats", t: T },
+        { k: "per_fragrance", label: "Fragrance preferences and sensitivities", sabre: "Fragrance", t: T },
+        { k: "per_pets", label: "Pets", t: T },
+      ] },
+  ],
+  c: [
+    { id: "ext-business", title: "Business travel", sabre: "BUSINESS TRAVEL",
+      why: "How you like work trips handled.",
+      fields: [
+        { k: "biz_airlines", label: "Preferred airlines and aircraft", sabre: "Preferred airlines", t: T },
+        { k: "biz_cabin", label: "Preferred cabin", sabre: "Cabin", t: S, o: ["Economy","Premium economy","Business","First"] },
+        { k: "biz_overnight", label: "Overnight flights", t: S, o: ["Avoid","Only with a flatbed seat","Fine"] },
+        { k: "biz_connect_dom", label: "Minimum connection time, domestic", sabre: "Min connection domestic", t: T, ph: "60 minutes" },
+        { k: "biz_connect_intl", label: "Minimum connection time, international", sabre: "Min connection intl", t: T, ph: "2 hours" },
+        { k: "biz_priorities", label: "What matters most when choosing flights", sabre: "Flight priorities", t: M, o: ["Schedule","Comfort","Nonstop service","Cost","Loyalty program"] },
+        { k: "biz_arrival", label: "Arrival before business meetings", sabre: "Arrive before meetings", t: T, ph: "The night before" },
+        { k: "biz_airport", label: "Airport assistance", t: M, o: ["VIP meet-and-greet","Fast track","Porter service"] },
+        { k: "biz_ground", label: "Ground transportation", sabre: "Ground transport", t: T, ph: "Car service, rental car, rideshare…" },
+      ] },
+  ],
+};
+const EXT_MODE = (() => { let v = ""; try { v = (new URLSearchParams(location.search).get("ext") || "").toLowerCase(); } catch (e) {} return ["l","c"].filter(x => v.includes(x)).join(""); })();
+const EXT_SECTIONS = EXT_MODE.split("").flatMap(x => EXT_SETS[x] || []);
+const REF_MAX = 4000;       // Sabre's Reference Information box stored 4,200 characters in testing
+const esc = v => String(v).replace(/[&<>"]/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;" }[c]));
+(function renderExt() {
+  if (!EXT_SECTIONS.length) return;
+  const chips = (f, type) => `<div class="choices">${f.o.map(o => `<label class="choice"><input type="${type}" name="_ext_${f.k}" data-ext="${f.k}" value="${esc(o)}"><span>${esc(o)}</span></label>`).join("")}${type === "radio" ? `<label class="choice"><input type="radio" name="_ext_${f.k}" data-ext="${f.k}" value="" checked><span>No preference</span></label>` : ""}</div>`;
+  const field = (f, fold) => {
+    if (f.t === T) return `<div class="row"><div class="f"><label for="ext_${f.k}">${esc(f.label)}</label><input id="ext_${f.k}" name="_ext_${f.k}" data-ext="${f.k}" type="text" maxlength="120" autocomplete="off"${f.ph ? ` placeholder="${esc(f.ph)}"` : ""}></div></div>`;
+    const body = chips(f, f.t === M ? "checkbox" : "radio");
+    return fold ? `<details class="fold"><summary>${esc(f.label)}<span class="count" data-count="${f.k}"></span></summary>${body}</details>`
+                : `<fieldset><legend>${esc(f.label)}</legend>${body}</fieldset>`;
+  };
+  $("#ext-host").innerHTML = EXT_SECTIONS.map(s => `<section id="${s.id}" class="ext"><h2>${esc(s.title)}</h2><p class="why">${esc(s.why || "Optional. Skip anything that doesn't apply.")}</p>${s.fields.filter(f => f.t !== T || !s.fold).map(f => field(f, s.fold)).join("")}${s.fold ? `<div style="margin-top:16px">${s.fields.filter(f => f.t === T).map(f => field(f)).join("")}</div>` : ""}</section>`).join("");
+  $(".rail a[href='#emergency']").closest("li").insertAdjacentHTML("beforebegin", EXT_SECTIONS.map(s => `<li><a href="#${s.id}">${esc(s.title)}</a></li>`).join(""));
+  $("#ext-host").addEventListener("change", e => {
+    const k = e.target.dataset && e.target.dataset.ext, c = k && $(`[data-count="${k}"]`);
+    if (c) { const n = $$(`input[data-ext="${k}"]:checked`).length; c.textContent = n ? `${n} selected` : ""; }
+  });
+  $(".lede").textContent = $(".lede").textContent.replace("About eight minutes", EXT_MODE.length > 1 ? "About twenty minutes" : "About fifteen minutes");
+})();
+// plain printable text only: Sabre stores a line break as a backslash sequence, so backslashes must not reach it
+const extClean = v => String(v || "").normalize("NFKD").replace(/[^\x20-\x7E]/g, "").replace(/\\/g, "/").replace(/\s+/g, " ").trim();
+function extAnswers() {
+  return EXT_SECTIONS.map(s => ({ s, got: s.fields.map(f => {
+    const els = $$(`#ext-host [data-ext="${f.k}"]`);
+    const v = f.t === T ? extClean(els[0] && els[0].value) : els.filter(e => e.checked && e.value).map(e => e.value).join(", ");
+    return [f, v];
+  }).filter(([, v]) => v) })).filter(x => x.got.length);
+}
+function addExt(d) {
+  if (!EXT_MODE) return;
+  d.ext = EXT_MODE;
+  const lines = [];
+  extAnswers().forEach(({ s, got }) => {
+    lines.push(`-- ${s.sabre} --`);
+    got.forEach(([f, v]) => { d["ext_" + f.k] = v; lines.push(`${f.sabre || f.label}: ${v}`); });
+  });
+  if (!lines.length) return;
+  let kept = lines, more = "(Cut for length. Full answers are in the form submission)";
+  while (kept.join("\n").length > REF_MAX - more.length - 1) kept = kept.slice(0, -1);
+  d.reference_info_text = (kept.length < lines.length ? kept.concat(more) : lines).join("\n");
+}
+function extReview(d) {
+  return EXT_SECTIONS.map(s => { const rows = s.fields.filter(f => d["ext_" + f.k]).map(f => `<tr><td>${esc(f.label)}</td><td>${esc(d["ext_" + f.k])}</td></tr>`).join(""); return rows ? `<h2>${esc(s.title)}</h2><table><tbody>${rows}</tbody></table>` : ""; }).join("");
+}
+
+
 // ---- Advisor setup mode (open with ?mode=advisor, #advisor, or the link) ----
 function showAdvisor(){
   $("#edit").classList.add("hidden"); $("#reviewpane").classList.add("hidden"); $("#advisorpane").classList.remove("hidden"); $(".rail").classList.add("hidden");
@@ -472,10 +623,11 @@ $$(".traveler-link").forEach(a => a.addEventListener("click", e => { e.preventDe
     const p = new URLSearchParams();
     const put=(k,v)=>{ if(v && v.trim()) p.set(k, v.trim()); };
     put("pcc",$("#adv_pcc").value); put("agy",agyValue()); put($("#adv_crpt").value,$("#adv_crp").value); put("adv",$("#adv_code").value); put("name",$("#adv_name").value);
+    const ext = ($("#adv_ext_l").checked ? "l" : "") + ($("#adv_ext_c").checked ? "c" : ""); put("ext", ext);
     const url = base + "?" + p.toString();
     $("#linkbox").value = url; $("#linkout").classList.remove("hidden");
     const to = $("#adv_temail").value.trim();
-    $("#btn-mail").href = "mailto:" + encodeURIComponent(to) + "?subject=" + encodeURIComponent("Your traveler profile for Chai Travel Advisors") + "&body=" + encodeURIComponent("Hello,\n\nPlease complete your traveler profile here so we have everything we need for your bookings:\n\n" + url + "\n\nIt takes about eight minutes. Thank you.\n\n" + ($("#adv_name").value||"") + "\nChai Travel Advisors");
+    $("#btn-mail").href = "mailto:" + encodeURIComponent(to) + "?subject=" + encodeURIComponent("Your traveler profile for Chai Travel Advisors") + "&body=" + encodeURIComponent("Hello,\n\nPlease complete your traveler profile here so we have everything we need for your bookings:\n\n" + url + "\n\nIt takes about " + (ext ? (ext.length > 1 ? "twenty" : "fifteen") : "eight") + " minutes. Thank you.\n\n" + ($("#adv_name").value||"") + "\nChai Travel Advisors");
   });
   $("#btn-copy").addEventListener("click", async () => { try{ await navigator.clipboard.writeText($("#linkbox").value); $("#copy-status").textContent="Copied"; }catch(e){ $("#linkbox").select(); $("#copy-status").textContent="Select and copy the link above"; } });
 })();
@@ -583,7 +735,9 @@ function payload() {
   // drop empty loyalty rows
   Object.values(REP).forEach(r => { if (!r.list) return; for (let i = 1; i <= r.max; i++) { if (!d[`${r.prefix}_${i}_vendor`] && !d[`${r.prefix}_${i}_number`]) Object.keys(d).filter(k => k.startsWith(`${r.prefix}_${i}_`)).forEach(k => delete d[k]); } });
   if (d.home_airport) d.home_airport = d.home_airport.toUpperCase();
-  Object.assign(d, { routing_pcc: routing.pcc || "", routing_agy: routing.agy || "", routing_crp: routing.crp || "", routing_grp: routing.grp || "", routing_advisor: routing.adv || "", submitted_at: new Date().toISOString(), form_version: "1.2" });
+  Object.assign(d, { routing_pcc: routing.pcc || "", routing_agy: routing.agy || "", routing_crp: routing.crp || "", routing_grp: routing.grp || "", routing_advisor: routing.adv || "", submitted_at: new Date().toISOString(), form_version: "1.3" });
+  d.submission_id = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : String(Date.now()) + "-" + Math.random().toString(36).slice(2, 10);
+  addExt(d);
   return d;
 }
 const LABELS = { given_name:"First name", middle_name:"Middle name", surname:"Last name", name_suffix:"Suffix", preferred_first_name:"Preferred name", birth_date:"Date of birth", gender:"Gender", phone_1_number:"Mobile", phone_2_number:"Other phone", email_1_address:"Email", email_2_address:"Other email", address_1_line_1:"Address", address_1_line_2:"Apt / unit", address_1_city:"City", address_1_state:"State", address_1_postal:"ZIP", address_1_country:"Country", doc_ktn_number:"Known Traveler Number", doc_ktn_issue_country:"KTN issued by", doc_ktn2_number:"Second Known Traveler Number", doc_ktn2_issue_country:"Second KTN issued by", doc_redress_number:"Redress number", doc_passport_number:"Passport number", doc_passport_expire:"Passport expiration", doc_passport_issue_country:"Passport issued by", doc_passport_nationality:"Nationality", doc_passport_given:"Passport first name", doc_passport_middle:"Passport middle name", doc_passport_surname:"Passport last name", seat_pref:"Seat", meal_pref:"Meal", home_airport:"Home airport", remark_1_text:"Notes", emerg_1_given:"Contact first name", emerg_1_surname:"Contact last name", emerg_1_relation:"Relationship", emerg_1_phone:"Contact phone", emerg_1_email:"Contact email" };
@@ -604,6 +758,7 @@ function renderReview(d) {
     ${sec("Hotel programs", loy(REP.hotel, HOTELS))}
     ${sec("Car rental programs", loy(REP.car, CARS))}
     ${sec("Preferences", [row("Seat", seat), row("Meal", d.meal_pref), row("Home airport", d.home_airport), row("Hotel room", [roomName, d.hotel_smoking === "Y" ? "smoking" : "non-smoking", d.hotel_accessible === "Y" ? "accessible" : ""].filter(Boolean).join(", ")), row("Hotel preferences", d.hotel_pref_text), row("Vehicle", d.car_vehicle_type), row("Credit rental miles to", nameFor(AIRLINES, d.car_credit_airline)), row("AAA number", d.car_aaa_number), row("Notes", d.remark_1_text)])}
+    ${extReview(d)}
     ${sec("Emergency contact", [row("Name", [d.emerg_1_given, d.emerg_1_surname].filter(Boolean).join(" ")), row("Relationship", d.emerg_1_relation), row("Phone", d.emerg_1_phone), row("Email", d.emerg_1_email)])}
     ${sec("Second emergency contact", [row("Name", [d.emerg_2_given, d.emerg_2_surname].filter(Boolean).join(" ")), row("Relationship", d.emerg_2_relation), row("Phone", d.emerg_2_phone), row("Email", d.emerg_2_email)])}
     <div class="actions">
