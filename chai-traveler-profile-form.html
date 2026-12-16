@@ -87,6 +87,16 @@ legend{font-size:13px;font-weight:700;padding:0;margin-bottom:6px}
 .fold summary .count{font-weight:400;color:var(--ink-2);margin-left:8px}
 .fold .choices{padding:4px 0 16px}
 .ext fieldset{margin-bottom:16px}
+.ext-zone{background:var(--surface-alt);border-top:3px solid var(--ink);padding:32px 32px 8px;margin:0 0 40px}
+.ext-zone .ext-intro{padding:0 0 28px;margin:0 0 32px;border-bottom:1px solid var(--hairline)}
+.ext-zone .eyebrow{font-size:11px;line-height:15px;letter-spacing:.14em;text-transform:uppercase;font-weight:700;color:var(--ink-2);margin:0 0 10px}
+.ext-zone .ext-intro h2{font-size:22px;line-height:28px;margin:0 0 8px}
+.ext-zone .ext-intro p{color:var(--ink-2);margin:0 0 18px;max-width:60ch}
+.ext-zone section:last-child{border-bottom:0;margin-bottom:0;padding-bottom:24px}
+.ext-zone .tag{display:inline-block;font-size:10px;line-height:14px;letter-spacing:.12em;text-transform:uppercase;font-weight:700;color:var(--ink-2);border:1px solid var(--ink-3);padding:1px 6px;margin-left:10px;vertical-align:middle}
+.rail li.sep{margin:10px 0 2px;padding:10px 0 2px 14px;border-top:1px solid var(--hairline);font-size:10px;line-height:14px;letter-spacing:.14em;text-transform:uppercase;font-weight:700;color:var(--ink-3)}
+.rail li.sep.end{padding:0;margin:10px 0 4px}
+@media (max-width:760px){.ext-zone{padding:24px 16px 4px;margin-left:-16px;margin-right:-16px}.rail li.sep{flex-basis:100%;margin:6px 0 0;padding:6px 0 0}.rail li.sep.end{display:none}}
 
 /* repeating blocks */
 .rep{margin:0 0 8px}
@@ -316,8 +326,6 @@ legend{font-size:13px;font-weight:700;padding:0;margin-bottom:6px}
       </div>
     </section>
 
-    <div id="ext-host"></div>
-
     <section id="emergency">
       <h2>Emergency contact</h2>
       <p class="why">Optional, but we recommend it for international travel.</p>
@@ -348,6 +356,8 @@ legend{font-size:13px;font-weight:700;padding:0;margin-bottom:6px}
       <h2>Payment</h2>
       <p class="why">For your security, we don't collect card details online. Your advisor will call you to take payment information.</p>
     </section>
+
+    <div id="ext-host"></div>
 
     <section id="review">
       <h2>Review and send</h2>
@@ -546,8 +556,9 @@ const esc = v => String(v).replace(/[&<>"]/g, c => ({ "&":"&amp;", "<":"&lt;", "
     return fold ? `<details class="fold"><summary>${esc(f.label)}<span class="count" data-count="${f.k}"></span></summary>${body}</details>`
                 : `<fieldset><legend>${esc(f.label)}</legend>${body}</fieldset>`;
   };
-  $("#ext-host").innerHTML = EXT_SECTIONS.map(s => `<section id="${s.id}" class="ext"><h2>${esc(s.title)}</h2><p class="why">${esc(s.why || "Optional. Skip anything that doesn't apply.")}</p>${s.fields.filter(f => f.t !== T || !s.fold).map(f => field(f, s.fold)).join("")}${s.fold ? `<div style="margin-top:16px">${s.fields.filter(f => f.t === T).map(f => field(f)).join("")}</div>` : ""}</section>`).join("");
-  $(".rail a[href='#emergency']").closest("li").insertAdjacentHTML("beforebegin", EXT_SECTIONS.map(s => `<li><a href="#${s.id}">${esc(s.title)}</a></li>`).join(""));
+  $("#ext-host").classList.add("ext-zone");
+  $("#ext-host").innerHTML = `<div class="ext-intro"><p class="eyebrow">Optional</p><h2>Help us get to know you</h2><p>Your profile is complete with what you've entered above. The questions below are entirely optional. Answer as many or as few as you like, and we'll use them to tailor what we suggest and arrange for you.</p><a href="#review" class="btn ghost" style="text-decoration:none">Skip to review</a></div>` + EXT_SECTIONS.map(s => `<section id="${s.id}" class="ext"><h2>${esc(s.title)}<span class="tag">Optional</span></h2><p class="why">${esc(s.why || "Optional. Skip anything that doesn't apply.")}</p>${s.fields.filter(f => f.t !== T || !s.fold).map(f => field(f, s.fold)).join("")}${s.fold ? `<div style="margin-top:16px">${s.fields.filter(f => f.t === T).map(f => field(f)).join("")}</div>` : ""}</section>`).join("");
+  $(".rail a[href='#review']").closest("li").insertAdjacentHTML("beforebegin", `<li class="sep">Optional</li>` + EXT_SECTIONS.map(s => `<li><a href="#${s.id}">${esc(s.title)}</a></li>`).join("") + `<li class="sep end"></li>`);
   $("#ext-host").addEventListener("change", e => {
     const k = e.target.dataset && e.target.dataset.ext, c = k && $(`[data-count="${k}"]`);
     if (c) { const n = $$(`input[data-ext="${k}"]:checked`).length; c.textContent = n ? `${n} selected` : ""; }
@@ -758,9 +769,9 @@ function renderReview(d) {
     ${sec("Hotel programs", loy(REP.hotel, HOTELS))}
     ${sec("Car rental programs", loy(REP.car, CARS))}
     ${sec("Preferences", [row("Seat", seat), row("Meal", d.meal_pref), row("Home airport", d.home_airport), row("Hotel room", [roomName, d.hotel_smoking === "Y" ? "smoking" : "non-smoking", d.hotel_accessible === "Y" ? "accessible" : ""].filter(Boolean).join(", ")), row("Hotel preferences", d.hotel_pref_text), row("Vehicle", d.car_vehicle_type), row("Credit rental miles to", nameFor(AIRLINES, d.car_credit_airline)), row("AAA number", d.car_aaa_number), row("Notes", d.remark_1_text)])}
-    ${extReview(d)}
     ${sec("Emergency contact", [row("Name", [d.emerg_1_given, d.emerg_1_surname].filter(Boolean).join(" ")), row("Relationship", d.emerg_1_relation), row("Phone", d.emerg_1_phone), row("Email", d.emerg_1_email)])}
     ${sec("Second emergency contact", [row("Name", [d.emerg_2_given, d.emerg_2_surname].filter(Boolean).join(" ")), row("Relationship", d.emerg_2_relation), row("Phone", d.emerg_2_phone), row("Email", d.emerg_2_email)])}
+    ${extReview(d)}
     <div class="actions">
       <button type="button" class="btn" id="btn-send">Send to my advisor</button>
       <button type="button" class="btn ghost" id="btn-back">Go back and edit</button>
